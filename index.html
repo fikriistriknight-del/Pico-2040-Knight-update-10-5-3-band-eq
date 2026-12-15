@@ -1961,10 +1961,21 @@
         b.textContent = n + ' BAND';
         b.style.cssText = 'flex:1;padding:8px;border:1px solid #888;border-radius:6px;font:inherit';
         b.addEventListener('click', () => {
+          // Band tersembunyi yang masih punya gain akan dinolkan DAN tersimpan ke preset aktif: minta konfirmasi
+          const lost = [];
+          state.eq.forEach((v, i) => { if (v && !sets[n].includes(i)) lost.push(EQ_LABELS[i] + ' ' + fmtDb(v / 10) + ' dB'); });
+          if (lost.length && !window.confirm(
+            'Mode ' + n + ' BAND akan MENGHAPUS gain band tersembunyi dan menyimpannya ke preset ini:\n' +
+            lost.join(', ') + '\n\nLanjutkan?')) return;
           try { localStorage.setItem('eqMode', n); } catch (e) {}
-          let changed = false;
-          state.eq.forEach((v, i) => { if (v && !sets[n].includes(i)) { state.eq[i] = 0; changed = true; } });
-          if (changed) sendEqThrottled();
+          if (lost.length) {
+            state.eq.forEach((v, i) => { if (v && !sets[n].includes(i)) state.eq[i] = 0; });
+            // Kirim langsung berurutan (tanpa throttle) agar 'EQ OFF' tidak mendahului nilai band
+            sendCmd('EQ ' + state.eq.map((v) => ((v || 0) / 10).toFixed(1)).join(' '));
+            // Firmware menyalakan EQ setiap menerima nilai band: kembalikan ke OFF bila memang sedang OFF
+            if (!state.eqEn) sendCmd('EQ OFF');
+            resetAutoSaveCountdown();
+          }
           syncUiFromState();
         });
         bar.appendChild(b);
